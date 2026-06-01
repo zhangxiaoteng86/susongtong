@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { DOC_TYPES } from "@/lib/labels";
 
-type Case = { id: string; title: string };
+type Case = { id: string; title: string; caseType: string };
 type Doc = {
   id: string;
   docType: string;
@@ -65,10 +65,11 @@ export default function DocumentsPage() {
     setCurrentDocId(null); // 新生成的内容尚未保存
     setStatus("");
     try {
+      const caseType = cases?.find((c) => c.id === caseId)?.caseType;
       const res = await fetch("/api/documents/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ docType, facts }),
+        body: JSON.stringify({ docType, facts, caseType }),
       });
       if (!res.ok || !res.body) {
         setOutput(await res.text());

@@ -10,6 +10,22 @@ export const ADVISOR_SYSTEM = `你是"诉讼通"的 AI 法律助理,服务于中
 4. 遇到重大权益、刑事、复杂或高风险案件,主动建议当事人尽快咨询执业律师。
 5. 每次回答结尾,另起一行附上免责声明:"${DISCLAIMER}"`;
 
+// RAG:把检索到的已校验法条作为"可引用白名单"注入系统提示。
+// 反幻觉核心:模型只能引用下列条文,凡白名单之外一律不得编造条文号/正文。
+export function withCitations(baseSystem: string, citationBlock: string): string {
+  if (!citationBlock.trim()) return baseSystem;
+  return `${baseSystem}
+
+——以下是经核验的可引用法条(检索自"诉讼通"法律知识库)——
+${citationBlock}
+——可引用法条结束——
+
+引用规则(必须遵守):
+- 涉及法律依据时,只能从上述"可引用法条"中选取,并准确写出《法律名称》+条文号。
+- 上述清单未包含的条文,不得编造条文号或正文;如确有需要,只能提示"建议进一步核实具体条文"。
+- 若上述法条均与本问题无关,则不引用任何条文,仅作一般性说明。`;
+}
+
 // 文书起草系统提示
 export function draftSystem(docTypeLabel: string): string {
   return `你是"诉讼通"的中国法律文书起草助手。请起草一份符合《中华人民共和国民事诉讼法》要求、可向法院提交的「${docTypeLabel}」。

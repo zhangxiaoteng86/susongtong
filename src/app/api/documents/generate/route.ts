@@ -1,14 +1,16 @@
 import { NextRequest } from "next/server";
 import { chatStream, isConfigured } from "@/lib/llm";
-import { draftSystem } from "@/lib/prompts";
+import { draftSystem, withCitations } from "@/lib/prompts";
 import { DOC_TYPES } from "@/lib/labels";
+import { retrieve, formatCitationBlock } from "@/lib/retrieval";
 
 export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
-  const { docType, facts } = (await req.json()) as {
+  const { docType, facts, caseType } = (await req.json()) as {
     docType: string;
     facts: string;
+    caseType?: string;
   };
 
   const label = DOC_TYPES[docType];
@@ -22,12 +24,16 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // RAG:用案情检索可引用法条,注入起草系统提示(反幻觉)。
+  const hits = retrieve(facts, { caseType, topK: 4 });
+  const systemWithLaw = withCitations(draftSystem(label), formatCitationBlock(hits));
+
   const encoder = new TextEncoder();
   const readable = new ReadableStream<Uint8Array>({
     async start(controller) {
       try {
         const stream = await chatStream([
-          { role: "system", content: draftSystem(label) },
+          { role: "system", content: systemWithLaw },
           {
             role: "user",
             content: `请根据以下案情起草「${label}」:\n\n${facts}`,

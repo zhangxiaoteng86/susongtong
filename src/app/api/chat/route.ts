@@ -1,13 +1,15 @@
 import { NextRequest } from "next/server";
 import { chatStream, isConfigured, type ChatMessage } from "@/lib/llm";
-import { ADVISOR_SYSTEM } from "@/lib/prompts";
+import { ADVISOR_SYSTEM, withCitations } from "@/lib/prompts";
+import { retrieve, formatCitationBlock } from "@/lib/retrieval";
 
 export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
-  const { messages, system } = (await req.json()) as {
+  const { messages, system, caseType } = (await req.json()) as {
     messages: ChatMessage[];
     system?: string;
+    caseType?: string;
   };
 
   if (!isConfigured()) {
@@ -17,8 +19,14 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // RAG:用最近一条用户消息检索可引用法条,注入系统提示(反幻觉)。
+  const lastUser = [...messages].reverse().find((m) => m.role === "user");
+  const hits = lastUser ? retrieve(lastUser.content, { caseType, topK: 4 }) : [];
+  const baseSystem = system || ADVISOR_SYSTEM;
+  const systemWithLaw = withCitations(baseSystem, formatCitationBlock(hits));
+
   const all: ChatMessage[] = [
-    { role: "system", content: system || ADVISOR_SYSTEM },
+    { role: "system", content: systemWithLaw },
     ...messages,
   ];
 
