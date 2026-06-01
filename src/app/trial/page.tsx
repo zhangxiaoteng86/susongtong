@@ -32,9 +32,18 @@ export default function TrialPage() {
   const [caseId, setCaseId] = useState("");
   const [mode, setMode] = useState("outline");
   const [facts, setFacts] = useState("");
-  const [output, setOutput] = useState("");
+  // 各模式各自保留自己的输出,切换模式只显示对应结果,互不串台
+  const [outputs, setOutputs] = useState<Record<string, string>>({});
+  const output = outputs[mode] ?? "";
   const [generating, setGenerating] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  // 切换模式:复位临时反馈,输出由 outputs[mode] 自动派生
+  function switchMode(k: string) {
+    setMode(k);
+    setCopied(false);
+    setSaved(false);
+  }
 
   const [preps, setPreps] = useState<Prep[]>([]);
   const [saving, setSaving] = useState(false);
@@ -68,8 +77,9 @@ export default function TrialPage() {
 
   async function generate() {
     if (!facts.trim() || generating) return;
+    const m = mode; // 锁定本次生成所属模式,结果写回对应槽位
     setGenerating(true);
-    setOutput("");
+    setOutputs((prev) => ({ ...prev, [m]: "" }));
     setCopied(false);
     setSaved(false);
     try {
@@ -77,10 +87,11 @@ export default function TrialPage() {
       const res = await fetch("/api/trial/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, facts, caseType }),
+        body: JSON.stringify({ mode: m, facts, caseType }),
       });
       if (!res.ok || !res.body) {
-        setOutput(await res.text());
+        const txt = await res.text();
+        setOutputs((prev) => ({ ...prev, [m]: txt }));
         return;
       }
       const reader = res.body.getReader();
@@ -90,7 +101,7 @@ export default function TrialPage() {
         const { done, value } = await reader.read();
         if (done) break;
         acc += decoder.decode(value, { stream: true });
-        setOutput(acc);
+        setOutputs((prev) => ({ ...prev, [m]: acc }));
       }
     } finally {
       setGenerating(false);
@@ -119,7 +130,7 @@ export default function TrialPage() {
   function openPrep(p: Prep) {
     setMode(p.mode);
     setFacts(p.facts);
-    setOutput(p.content);
+    setOutputs((prev) => ({ ...prev, [p.mode]: p.content }));
     setCopied(false);
     setSaved(false);
   }
@@ -195,7 +206,7 @@ export default function TrialPage() {
                   <button
                     key={k}
                     type="button"
-                    onClick={() => setMode(k)}
+                    onClick={() => switchMode(k)}
                     className={`rounded-lg border px-2 py-2 text-xs transition ${
                       mode === k
                         ? "border-blue-500 bg-blue-50 font-medium text-blue-700"
