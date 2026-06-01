@@ -1,0 +1,47 @@
+// 各类枚举的中文标签,前后端共用
+
+export const CASE_TYPES: Record<string, string> = {
+  labor: "劳动争议",
+  contract: "合同纠纷",
+  tort: "侵权责任",
+  family: "婚姻家庭",
+  property: "房产纠纷",
+  other: "其他",
+};
+
+export const CASE_STATUS: Record<string, string> = {
+  draft: "草稿",
+  pre_litigation: "诉前准备",
+  filed: "已立案",
+  in_trial: "审理中",
+  judged: "已判决",
+  enforcing: "执行中",
+  closed: "结案",
+};
+
+// 案件状态机的推进顺序
+export const CASE_STATUS_FLOW = [
+  "draft",
+  "pre_litigation",
+  "filed",
+  "in_trial",
+  "judged",
+  "enforcing",
+  "closed",
+];
+
+export const DOC_TYPES: Record<string, string> = {
+  complaint: "民事起诉状",
+  answer: "民事答辩状",
+  appeal: "民事上诉状",
+  evidence_list: "证据目录",
+};
+
+export const EVIDENCE_CATEGORIES: Record<string, string> = {
+  documentary: "书证",
+  physical: "物证",
+  testimony: "证人证言",
+  av: "视听资料",
+  electronic: "电子数据",
+  appraisal: "鉴定意见",
+};

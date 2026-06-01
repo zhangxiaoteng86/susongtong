@@ -1,0 +1,118 @@
+// 诉讼通 数据模型 —— 五层:用户 / 案件 / 文档(证据+文书)/ 对话 / 模板
+// MVP 用 SQLite,生产可平滑切换到 PostgreSQL(改 provider 与 DATABASE_URL)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ── 用户层 ──────────────────────────────
+model User {
+  id        String   @id @default(cuid())
+  phone     String?  @unique
+  nickname  String?
+  plan      String   @default("free") // free | personal | pro
+  createdAt DateTime @default(now())
+
+  cases Case[]
+}
+
+// ── 案件层 ──────────────────────────────
+model Case {
+  id          String   @id @default(cuid())
+  title       String
+  caseType    String // labor 劳动争议 | contract 合同纠纷 | tort 侵权 | family 婚姻家庭 | property 房产 | other
+  status      String   @default("draft") // draft|pre_litigation|filed|in_trial|judged|enforcing|closed
+  role        String? // plaintiff 原告 | defendant 被告 | appellant 上诉人 ...
+  court       String?
+  amount      Float? // 涉案金额
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id])
+
+  evidences     Evidence[]
+  documents     Document[]
+  conversations Conversation[]
+  events        CaseEvent[]
+}
+
+// ── 文档层:证据 ─────────────────────────
+model Evidence {
+  id            String    @id @default(cuid())
+  caseId        String
+  case          Case      @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  index         Int       @default(0) // 证据编号(证据1、证据2…)
+  name          String
+  category      String    @default("documentary") // documentary 书证 | physical 物证 | testimony 证人证言 | av 视听资料 | electronic 电子数据 | appraisal 鉴定意见
+  purpose       String? // 证明事项
+  source        String? // 证据来源
+  obtainedAt    DateTime? // 取得时间
+  isOriginal    Boolean   @default(true) // 原件/复印件
+  crossExamined Boolean   @default(false) // 是否已质证
+  filePath      String? // 对象存储路径
+  ocrText       String? // OCR 提取文本(后续接入)
+  createdAt     DateTime  @default(now())
+}
+
+// ── 文档层:文书 ─────────────────────────
+model Document {
+  id        String   @id @default(cuid())
+  caseId    String
+  case      Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  docType   String // complaint 起诉状 | answer 答辩状 | appeal 上诉状 | evidence_list 证据目录 ...
+  title     String
+  content   String   @default("") // 生成/编辑后的正文
+  status    String   @default("draft") // draft | final
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ── 对话层 ──────────────────────────────
+model Conversation {
+  id        String   @id @default(cuid())
+  caseId    String?
+  case      Case?    @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  kind      String   @default("advisor") // advisor 顾问 | intake 问诊 | moot 模拟庭审
+  title     String?
+  createdAt DateTime @default(now())
+
+  messages Message[]
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           String // system | user | assistant
+  content        String
+  createdAt      DateTime     @default(now())
+}
+
+// ── 节点日历(M6,先建模)─────────────────
+model CaseEvent {
+  id        String   @id @default(cuid())
+  caseId    String
+  case      Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  title     String
+  kind      String? // 举证期 | 答辩期 | 开庭 | 上诉期
+  dueDate   DateTime
+  done      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+// ── 模板层 ──────────────────────────────
+model DocumentTemplate {
+  id        String   @id @default(cuid())
+  docType   String
+  name      String
+  version   String   @default("1.0") // 法律更新时版本递增
+  body      String // 模板正文(含占位符)
+  createdAt DateTime @default(now())
+}
