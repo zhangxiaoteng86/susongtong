@@ -28,5 +28,8 @@ yarn-error.log*
 /prisma/*.db
 /prisma/*.db-journal
 
+# 上传的证据文件(本地存储)
+/storage
+
 # deploy
 .vercel
