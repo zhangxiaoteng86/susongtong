@@ -9,6 +9,7 @@ const nav = [
   { href: "/advisor", label: "AI 法律顾问", icon: "💬" },
   { href: "/evidence", label: "证据管理库", icon: "📎" },
   { href: "/documents", label: "文书工坊", icon: "📝" },
+  { href: "/trial", label: "庭审助手", icon: "⚖️" },
   { href: "/calendar", label: "节点日历", icon: "📅" },
 ];
 

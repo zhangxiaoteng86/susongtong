@@ -37,6 +37,13 @@ export const DOC_TYPES: Record<string, string> = {
   evidence_list: "证据目录",
 };
 
+// 庭审助手(M5)三种模式
+export const TRIAL_MODES: Record<string, string> = {
+  outline: "庭审提纲",
+  questions: "模拟法官提问",
+  focus: "争议焦点梳理",
+};
+
 // 节点日历(M6)常用诉讼节点类型
 export const EVENT_KINDS: Record<string, string> = {
   evidence_deadline: "举证期限",
