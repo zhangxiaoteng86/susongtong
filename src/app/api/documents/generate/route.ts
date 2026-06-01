@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { chatStream, isConfigured } from "@/lib/llm";
 import { draftSystem, withCitations } from "@/lib/prompts";
 import { DOC_TYPES } from "@/lib/labels";
-import { retrieve, formatCitationBlock } from "@/lib/retrieval";
+import { retrieveHybrid, formatCitationBlock } from "@/lib/retrieval";
 
 export const runtime = "nodejs";
 
@@ -25,7 +25,8 @@ export async function POST(req: NextRequest) {
   }
 
   // RAG:用案情检索可引用法条,注入起草系统提示(反幻觉)。
-  const hits = retrieve(facts, { caseType, topK: 4 });
+  // 优先语义检索,无向量/报错时自动回退关键词。
+  const { hits } = await retrieveHybrid(facts, { caseType, topK: 4 });
   const systemWithLaw = withCitations(draftSystem(label), formatCitationBlock(hits));
 
   const encoder = new TextEncoder();

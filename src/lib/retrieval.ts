@@ -3,6 +3,8 @@
 // 后续 v1 升级为向量检索(Qwen text-embedding + DB 存储)。
 
 import { LAW_CORPUS, type LawArticle } from "./lawCorpus";
+import { embed, cosine, embeddingConfigured } from "./embeddings";
+import { loadVectorStore } from "./lawVectors";
 
 export type RetrievalHit = {
   article: LawArticle;
@@ -13,6 +15,9 @@ export type RetrieveOptions = {
   caseType?: string; // labor | contract | common —用于加权,不做硬过滤
   topK?: number;
 };
+
+// 按 id 快速取条文
+const BY_ID = new Map(LAW_CORPUS.map((a) => [a.id, a]));
 
 // 简单中文分词:按非中文/非字母数字切分,并保留 2-4 字的滑窗,提升关键词命中率。
 function tokenize(text: string): string[] {
@@ -91,6 +96,55 @@ export function retrieve(
     .slice(0, topK);
 
   return hits;
+}
+
+// ── 语义检索(v1:向量余弦)──
+// 对用户问题算向量,与离线预生成的法条向量做余弦相似度。
+// 优势:能命中没有原词的口语化问法(如"被公司开除能拿多少钱"→违法解除赔偿金)。
+export async function retrieveSemantic(
+  query: string,
+  opts: RetrieveOptions = {}
+): Promise<RetrievalHit[] | null> {
+  const { caseType, topK = 4 } = opts;
+  if (!query.trim() || !embeddingConfigured()) return null;
+
+  const store = await loadVectorStore();
+  if (!store || Object.keys(store.vectors).length === 0) return null;
+
+  let qvec: number[];
+  try {
+    qvec = await embed(query);
+  } catch {
+    return null; // embedding 失败 → 让调用方回退关键词
+  }
+  if (!qvec || qvec.length !== store.dim) return null;
+
+  const hits: RetrievalHit[] = [];
+  for (const [id, vec] of Object.entries(store.vectors)) {
+    const article = BY_ID.get(id);
+    if (!article) continue;
+    let score = cosine(qvec, vec);
+    if (caseType && article.caseTypes.includes(caseType)) score *= 1.1;
+    hits.push({ article, score });
+  }
+
+  return hits
+    .filter((h) => h.score > 0.2) // 过滤明显不相关
+    .sort((a, b) => b.score - a.score)
+    .slice(0, topK);
+}
+
+// ── 混合检索(对外主入口)──
+// 优先语义检索;无向量文件 / 未配置 / 报错 / 无结果时,回退关键词检索。
+export async function retrieveHybrid(
+  query: string,
+  opts: RetrieveOptions = {}
+): Promise<{ hits: RetrievalHit[]; mode: "semantic" | "keyword" }> {
+  const semantic = await retrieveSemantic(query, opts);
+  if (semantic && semantic.length > 0) {
+    return { hits: semantic, mode: "semantic" };
+  }
+  return { hits: retrieve(query, opts), mode: "keyword" };
 }
 
 // 把检索结果格式化为可注入 prompt 的引用块。
