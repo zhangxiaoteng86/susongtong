@@ -37,6 +37,17 @@ export const DOC_TYPES: Record<string, string> = {
   evidence_list: "证据目录",
 };
 
+// 节点日历(M6)常用诉讼节点类型
+export const EVENT_KINDS: Record<string, string> = {
+  evidence_deadline: "举证期限",
+  defense_deadline: "答辩期限",
+  hearing: "开庭",
+  appeal_deadline: "上诉期限",
+  enforcement_deadline: "申请执行期限",
+  limitation: "诉讼时效届满",
+  other: "其他",
+};
+
 export const EVIDENCE_CATEGORIES: Record<string, string> = {
   documentary: "书证",
   physical: "物证",
