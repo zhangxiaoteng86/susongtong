@@ -2,15 +2,18 @@ import { NextRequest } from "next/server";
 import { chatStream, isConfigured, type ChatMessage } from "@/lib/llm";
 import { ADVISOR_SYSTEM, withCitations } from "@/lib/prompts";
 import { retrieveHybrid, formatCitationBlock } from "@/lib/retrieval";
+import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
-  const { messages, system, caseType } = (await req.json()) as {
-    messages: ChatMessage[];
-    system?: string;
-    caseType?: string;
-  };
+  const { messages, system, caseType, conversationId } =
+    (await req.json()) as {
+      messages: ChatMessage[];
+      system?: string;
+      caseType?: string;
+      conversationId?: string;
+    };
 
   if (!isConfigured()) {
     return new Response(
@@ -33,14 +36,37 @@ export async function POST(req: NextRequest) {
     ...messages,
   ];
 
+  // 落库:有 conversationId 时,先存本轮用户提问,流式结束后存完整回答。
+  // 仅当会话存在时才落库(避免脏 ID 报错中断对话)。
+  let persistId: string | null = null;
+  if (conversationId && lastUser) {
+    const conv = await prisma.conversation
+      .findUnique({ where: { id: conversationId }, select: { id: true } })
+      .catch(() => null);
+    if (conv) {
+      persistId = conversationId;
+      await prisma.message
+        .create({
+          data: { conversationId, role: "user", content: lastUser.content },
+        })
+        .catch(() => {
+          persistId = null;
+        });
+    }
+  }
+
   const encoder = new TextEncoder();
   const readable = new ReadableStream<Uint8Array>({
     async start(controller) {
+      let acc = "";
       try {
         const stream = await chatStream(all);
         for await (const chunk of stream) {
           const delta = chunk.choices?.[0]?.delta?.content;
-          if (delta) controller.enqueue(encoder.encode(delta));
+          if (delta) {
+            acc += delta;
+            controller.enqueue(encoder.encode(delta));
+          }
         }
       } catch (e) {
         controller.enqueue(
@@ -48,6 +74,13 @@ export async function POST(req: NextRequest) {
         );
       } finally {
         controller.close();
+        if (persistId && acc.trim()) {
+          await prisma.message
+            .create({
+              data: { conversationId: persistId, role: "assistant", content: acc },
+            })
+            .catch(() => {});
+        }
       }
     },
   });
