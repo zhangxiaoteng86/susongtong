@@ -41,6 +41,7 @@ model Case {
   documents     Document[]
   conversations Conversation[]
   events        CaseEvent[]
+  trialPreps    TrialPrep[]
 }
 
 // ── 文档层:证据 ─────────────────────────
@@ -105,6 +106,18 @@ model CaseEvent {
   dueDate   DateTime
   done      Boolean  @default(false)
   createdAt DateTime @default(now())
+}
+
+// ── 庭审准备(M5,保存到案件)──────────────
+model TrialPrep {
+  id        String   @id @default(cuid())
+  caseId    String
+  case      Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  mode      String // outline 庭审提纲 | questions 模拟法官提问 | focus 争议焦点梳理
+  facts     String // 生成时输入的案情/争议描述
+  content   String // 生成的正文
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 // ── 模板层 ──────────────────────────────
