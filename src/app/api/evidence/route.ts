@@ -1,17 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { saveEvidenceFile } from "@/lib/storage";
+import { getUserId } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
 // GET /api/evidence?caseId=xxx —— 列出某案件证据(按编号)
 export async function GET(req: NextRequest) {
+  const userId = await getUserId();
+  if (!userId) return NextResponse.json({ error: "未登录" }, { status: 401 });
+
   const caseId = req.nextUrl.searchParams.get("caseId");
   if (!caseId) {
     return NextResponse.json({ error: "caseId 必填" }, { status: 400 });
   }
   const list = await prisma.evidence.findMany({
-    where: { caseId },
+    where: { caseId, case: { userId } },
     orderBy: { index: "asc" },
   });
   return NextResponse.json(list);
@@ -19,6 +23,9 @@ export async function GET(req: NextRequest) {
 
 // POST /api/evidence —— multipart 表单:file(可选)+ 元数据,自动编号
 export async function POST(req: NextRequest) {
+  const userId = await getUserId();
+  if (!userId) return NextResponse.json({ error: "未登录" }, { status: 401 });
+
   const form = await req.formData();
   const caseId = String(form.get("caseId") || "");
   const name = String(form.get("name") || "").trim();
@@ -27,6 +34,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { error: "caseId 和 name 必填" },
       { status: 400 }
+    );
+  }
+
+  // 校验该案件属于当前用户
+  const owned = await prisma.case.findFirst({
+    where: { id: caseId, userId },
+    select: { id: true },
+  });
+  if (!owned) {
+    return NextResponse.json(
+      { error: "案件不存在或无权访问" },
+      { status: 404 }
     );
   }
 

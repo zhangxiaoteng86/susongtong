@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 
 const nav = [
   { href: "/", label: "仪表盘", icon: "🏠" },
@@ -13,8 +14,29 @@ const nav = [
   { href: "/calendar", label: "节点日历", icon: "📅" },
 ];
 
+type Me = { id: string; email: string; nickname: string | null } | null;
+
 export default function Sidebar() {
   const path = usePathname();
+  const router = useRouter();
+  const [me, setMe] = useState<Me>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((r) => (r.ok ? r.json() : { user: null }))
+      .then((d) => setMe(d.user))
+      .catch(() => setMe(null));
+  }, [path]);
+
+  // 登录/注册页不显示侧栏
+  if (path === "/login" || path === "/register") return null;
+
+  async function logout() {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    router.replace("/login");
+    router.refresh();
+  }
+
   return (
     <aside className="flex w-56 shrink-0 flex-col border-r border-gray-200 bg-white p-4">
       <div className="mb-8 px-2">
@@ -41,8 +63,24 @@ export default function Sidebar() {
           );
         })}
       </nav>
-      <div className="mt-auto px-2 pt-6 text-[11px] leading-relaxed text-gray-400">
-        本平台为 AI 辅助工具,不提供法律服务,生成内容不构成正式法律意见。
+
+      <div className="mt-auto pt-6">
+        {me && (
+          <div className="mb-3 flex items-center justify-between gap-2 rounded-lg bg-gray-50 px-3 py-2">
+            <span className="min-w-0 truncate text-xs text-gray-600">
+              {me.nickname || me.email}
+            </span>
+            <button
+              onClick={logout}
+              className="shrink-0 text-xs text-gray-400 hover:text-red-600"
+            >
+              退出
+            </button>
+          </div>
+        )}
+        <div className="px-2 text-[11px] leading-relaxed text-gray-400">
+          本平台为 AI 辅助工具,不提供法律服务,生成内容不构成正式法律意见。
+        </div>
       </div>
     </aside>
   );

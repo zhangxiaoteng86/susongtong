@@ -12,6 +12,7 @@ import {
 } from "docx";
 import { prisma } from "@/lib/prisma";
 import { EVIDENCE_CATEGORIES } from "@/lib/labels";
+import { getUserId } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -32,10 +33,15 @@ function cell(text: string, opts: { bold?: boolean; width: number }) {
 }
 
 export async function GET(req: NextRequest) {
+  const userId = await getUserId();
+  if (!userId) return new Response("未登录", { status: 401 });
+
   const caseId = req.nextUrl.searchParams.get("caseId");
   if (!caseId) return new Response("caseId 必填", { status: 400 });
 
-  const theCase = await prisma.case.findUnique({ where: { id: caseId } });
+  const theCase = await prisma.case.findFirst({
+    where: { id: caseId, userId },
+  });
   if (!theCase) return new Response("未找到案件", { status: 404 });
 
   const list = await prisma.evidence.findMany({

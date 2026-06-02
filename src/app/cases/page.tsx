@@ -1,12 +1,18 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { CASE_STATUS, CASE_TYPES } from "@/lib/labels";
+import { getUserId } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 async function loadCases() {
   try {
-    return await prisma.case.findMany({ orderBy: { updatedAt: "desc" } });
+    const userId = await getUserId();
+    if (!userId) return [];
+    return await prisma.case.findMany({
+      where: { userId },
+      orderBy: { updatedAt: "desc" },
+    });
   } catch {
     return null;
   }

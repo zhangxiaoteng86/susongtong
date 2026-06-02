@@ -3,10 +3,14 @@ import { chatStream, isConfigured, type ChatMessage } from "@/lib/llm";
 import { ADVISOR_SYSTEM, withCitations } from "@/lib/prompts";
 import { retrieveHybrid, formatCitationBlock } from "@/lib/retrieval";
 import { prisma } from "@/lib/prisma";
+import { getUserId } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
+  const userId = await getUserId();
+  if (!userId) return new Response("未登录", { status: 401 });
+
   const { messages, system, caseType, conversationId } =
     (await req.json()) as {
       messages: ChatMessage[];
@@ -41,7 +45,7 @@ export async function POST(req: NextRequest) {
   let persistId: string | null = null;
   if (conversationId && lastUser) {
     const conv = await prisma.conversation
-      .findUnique({ where: { id: conversationId }, select: { id: true } })
+      .findFirst({ where: { id: conversationId, userId }, select: { id: true } })
       .catch(() => null);
     if (conv) {
       persistId = conversationId;

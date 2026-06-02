@@ -12,13 +12,16 @@ datasource db {
 
 // ── 用户层 ──────────────────────────────
 model User {
-  id        String   @id @default(cuid())
-  phone     String?  @unique
-  nickname  String?
-  plan      String   @default("free") // free | personal | pro
-  createdAt DateTime @default(now())
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  phone        String?  @unique
+  nickname     String?
+  plan         String   @default("free") // free | personal | pro
+  createdAt    DateTime @default(now())
 
-  cases Case[]
+  cases         Case[]
+  conversations Conversation[]
 }
 
 // ── 案件层 ──────────────────────────────
@@ -78,6 +81,8 @@ model Document {
 // ── 对话层 ──────────────────────────────
 model Conversation {
   id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
   caseId    String?
   case      Case?    @relation(fields: [caseId], references: [id], onDelete: Cascade)
   kind      String   @default("advisor") // advisor 顾问 | intake 问诊 | moot 模拟庭审

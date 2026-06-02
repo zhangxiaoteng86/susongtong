@@ -7,6 +7,7 @@ import {
   EVIDENCE_CATEGORIES,
   DOC_TYPES,
 } from "@/lib/labels";
+import { getUserId } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -16,10 +17,12 @@ export default async function CaseDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const userId = await getUserId();
+  if (!userId) notFound();
 
   const c = await prisma.case
-    .findUnique({
-      where: { id },
+    .findFirst({
+      where: { id, userId },
       include: {
         evidences: { orderBy: { index: "asc" } },
         documents: { orderBy: { updatedAt: "desc" } },

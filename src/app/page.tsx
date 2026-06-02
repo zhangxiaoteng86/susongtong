@@ -1,16 +1,25 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { CASE_STATUS, CASE_TYPES, EVENT_KINDS } from "@/lib/labels";
+import { getUserId } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 async function loadDashboard() {
   try {
+    const userId = await getUserId();
+    if (!userId)
+      return { ok: true as const, total: 0, recent: [], pendingEvents: [] };
+
     const [total, recent, pendingEvents] = await Promise.all([
-      prisma.case.count(),
-      prisma.case.findMany({ orderBy: { updatedAt: "desc" }, take: 5 }),
+      prisma.case.count({ where: { userId } }),
+      prisma.case.findMany({
+        where: { userId },
+        orderBy: { updatedAt: "desc" },
+        take: 5,
+      }),
       prisma.caseEvent.findMany({
-        where: { done: false },
+        where: { done: false, case: { userId } },
         orderBy: { dueDate: "asc" },
         include: { case: { select: { id: true, title: true } } },
       }),
