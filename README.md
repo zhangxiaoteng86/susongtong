@@ -30,6 +30,7 @@
 | **M5 庭审助手** | 三模式:庭审提纲 / 模拟法官提问 / 争议焦点梳理,可保存到案件回看 | ✅ |
 | **M6 节点日历** | 举证期、答辩期、开庭、上诉期等关键节点管理,逾期/临期高亮提醒 | ✅ |
 | **仪表盘** | 案件概览 + 临期/逾期节点聚合 | ✅ |
+| **用户鉴权** | 邮箱+密码注册/登录,JWT 会话,数据按用户隔离 | ✅ |
 | M7 律师对接 | 持证律师转介(P2) | 规划中 |
 
 **MVP 范围**:Web 端,覆盖**劳动争议 + 合同纠纷**两类案由,法院格式聚焦北上广深。
@@ -45,6 +46,7 @@
 - **大模型**:OpenAI SDK 接入 **通义千问 Qwen** / **DeepSeek**(OpenAI 兼容,`LLM_PROVIDER` 一键切换)
 - **向量检索**:Qwen `text-embedding-v3`(1024 维)
 - **文档导出**:`docx`(生成符合中国法院格式的 Word 文书)
+- **鉴权**:`bcryptjs` 密码哈希 + `jose` 签发 HS256 JWT(httpOnly cookie 会话)+ 中间件路由守卫
 
 ---
 
@@ -70,6 +72,15 @@ AI 顾问、文书生成、庭审助手均用 `ReadableStream` 边生成边推�
 
 文书与证据目录通过 `docx` 库生成宋体、符合中国法院排版习惯的 `.docx`,当事人可直接打印提交。
 
+### 🔐 鉴权与多用户数据隔离
+
+轻量自实现的会话鉴权:`bcryptjs` 哈希密码,`jose` 签发 HS256 JWT 存入 httpOnly cookie(`jose` 兼容 Edge Runtime,可直接在中间件校验)。数据隔离采用**双层防御**:
+
+1. **中间件统一拦截**(`src/middleware.ts`):未登录请求,API 返 401、页面跳 `/login`。
+2. **每个数据接口再按 `userId` 收口**:以「案件」为归属边界,嵌套资源(证据/文书/节点/庭审准备)经 Prisma 关系过滤 `where: { case: { userId } }`,创建前校验案件归属,杜绝越权读写。
+
+已通过双账号端到端验证:跨用户访问一律 404 / 401,互不可见。
+
 ---
 
 ## 目录结构
@@ -84,10 +95,15 @@ src/
 │   ├── documents/            # M4 文书工坊
 │   ├── trial/                # M5 庭审助手
 │   ├── calendar/             # M6 节点日历
-│   └── api/                  # 各模块 Route Handlers(含流式 / docx 导出)
-├── components/Sidebar.tsx
+│   ├── login/ register/      # 登录 / 注册页
+│   └── api/                  # 各模块 Route Handlers(含流式 / docx 导出 / 鉴权)
+├── middleware.ts             # 全局鉴权拦截(Edge)
+├── components/
+│   ├── Sidebar.tsx
+│   └── AuthForm.tsx          # 登录/注册表单
 └── lib/
     ├── llm.ts                # 大模型客户端(Qwen / DeepSeek 切换)
+    ├── auth.ts               # 密码哈希 + JWT 会话 + getUserId
     ├── prompts.ts            # 系统提示 + 反幻觉白名单注入
     ├── lawCorpus.ts          # 法条语料(结构化、待法务校验)
     ├── retrieval.ts          # 关键词 + 向量 + hybrid 检索
@@ -110,6 +126,7 @@ npm install
 # 2. 配置环境变量
 cp .env.example .env
 #   在 .env 里填入 QWEN_API_KEY 或 DEEPSEEK_API_KEY,并设置 LLM_PROVIDER
+#   并设置 AUTH_SECRET(任意随机字符串,用于签发会话 JWT)
 
 # 3. 初始化本地数据库
 npm run db:push
@@ -127,7 +144,7 @@ npm run dev
 
 这是一个**个人作品 / MVP**,刻意把工程深度放在核心闭环和反幻觉 RAG 上。当前阶段已知边界(也是后续路线):
 
-- **暂未做用户/鉴权** —— 当前为单租户演示,所有数据共享一个空间;多用户隔离(`User`/`userId` 字段已在 schema 预留)为下一步地基。
+- **鉴权为邮箱+密码** —— 已实现注册/登录与按用户的数据隔离;短信验证、第三方 OAuth、找回密码等为后续增强。
 - **法条语料为演示样本** —— 仅 30 条且待法务逐条校验,不可直接用于真实诉讼。
 - **证据为本地文件存储** —— 生产部署需迁移到对象存储。
 - **OCR、节点推送/邮件提醒、律师对接(M7)** —— 规划中。
